@@ -401,13 +401,35 @@ final class SettingsManager: ObservableObject {
     }
 
     private func updateLoginItem() {
-        do {
-            if launchAtLogin {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
+        if #available(macOS 13.0, *) {
+            do {
+                if launchAtLogin {
+                    try SMAppService.mainApp.register()
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+            } catch {}
+        } else {
+            let bundlePath = Bundle.main.bundlePath
+            let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "PasteTool"
+            let script = """
+            tell application "System Events"
+                if \(launchAtLogin) is true then
+                    if not (exists login item "\(appName)") then
+                        make new login item at end with properties {path:"\(bundlePath)", hidden:false}
+                    end if
+                else
+                    if exists login item "\(appName)" then
+                        delete login item "\(appName)"
+                    end if
+                end if
+            end tell
+            """
+            if let appleScript = NSAppleScript(source: script) {
+                var error: NSDictionary?
+                appleScript.executeAndReturnError(&error)
             }
-        } catch {}
+        }
     }
 
     private static func normalizedCompactPanelPosition(

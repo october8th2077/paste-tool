@@ -7,7 +7,7 @@ final class ClipboardMonitor {
     private let store: ClipboardStore
     private let settings: SettingsManager
     private let pasteboard = NSPasteboard.general
-    private let pollInterval: Duration = .milliseconds(400)
+    private let pollInterval: UInt64 = 400_000_000
 
     init(store: ClipboardStore, settings: SettingsManager) {
         self.store = store
@@ -20,7 +20,7 @@ final class ClipboardMonitor {
             while !Task.isCancelled {
                 guard let self else { return }
                 self.checkClipboard()
-                try? await Task.sleep(for: pollInterval)
+                try? await Task.sleep(nanoseconds: pollInterval)
             }
         }
     }

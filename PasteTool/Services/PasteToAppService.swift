@@ -71,7 +71,7 @@ final class PasteToAppService {
         guard ensureAccessibilityPermission() else { return }
 
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(nanoseconds: 120_000_000)
             guard let self else { return }
             _ = self.focusEditableElementIfNeeded(in: targetApp)
             self.postPasteShortcut(to: targetApp)

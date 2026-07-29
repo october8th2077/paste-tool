@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onCompactPanelPositionChanged = { [weak self] in
             self?.panel?.updatePlacementIfVisible()
         }
+        setupMainMenu()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -227,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        let w = NSWindow(
+        let w = SettingsWindow(
             contentRect: NSRect(x: 0, y: 0, width: 880, height: 600),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
@@ -276,6 +277,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quitApp() {
         NSApp.terminate(nil)
+    }
+
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+
+        let appMenu = NSMenu()
+        let quitItem = NSMenuItem(
+            title: "退出 PasteTool",
+            action: #selector(quitApp),
+            keyEquivalent: "q"
+        )
+        quitItem.keyEquivalentModifierMask = .command
+        appMenu.addItem(quitItem)
+        appMenuItem.submenu = appMenu
+
+        NSApp.mainMenu = mainMenu
     }
 
     private func centerWindowOnActiveScreen(_ window: NSWindow) {
@@ -466,5 +485,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if flags.contains(.control) { modifiers |= UInt32(controlKey) }
         if flags.contains(.shift) { modifiers |= UInt32(shiftKey) }
         return modifiers
+    }
+}
+
+final class SettingsWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command && event.charactersIgnoringModifiers == "w" {
+                self.performClose(nil)
+                return true
+            }
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }

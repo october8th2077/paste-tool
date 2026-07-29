@@ -34,32 +34,55 @@ struct SettingsView: View {
     @State private var selection: SettingsSection? = .general
 
     var body: some View {
-        NavigationSplitView {
-            List(SettingsSection.allCases, selection: $selection) { section in
-                Label(section.title, systemImage: section.systemImage)
-                    .tag(section)
+        if #available(macOS 13.0, *) {
+            NavigationSplitView {
+                List(SettingsSection.allCases, selection: $selection) { section in
+                    Label(section.title, systemImage: section.systemImage)
+                        .tag(section)
+                }
+                .listStyle(.sidebar)
+            } detail: {
+                detailContent
             }
-            .listStyle(.sidebar)
-        } detail: {
-            Group {
-                if let selection {
-                    SettingsDetailView(section: selection, settings: settings)
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "sidebar.left")
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text("选择设置项")
-                            .font(.title2)
-                            .foregroundColor(.secondary)
+            .navigationSplitViewStyle(.balanced)
+            .frame(minWidth: 880, minHeight: 600)
+        } else {
+            NavigationView {
+                List(SettingsSection.allCases) { section in
+                    NavigationLink(
+                        destination: SettingsDetailView(section: section, settings: settings),
+                        tag: section,
+                        selection: $selection
+                    ) {
+                        Label(section.title, systemImage: section.systemImage)
                     }
                 }
+                .listStyle(.sidebar)
+
+                detailContent
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .frame(minWidth: 880, minHeight: 600)
         }
-        .navigationSplitViewStyle(.balanced)
-        .frame(minWidth: 880, minHeight: 600)
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        Group {
+            if let selection {
+                SettingsDetailView(section: selection, settings: settings)
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "sidebar.left")
+                        .font(.largeTitle)
+                        .foregroundColor(.secondary)
+                    Text("选择设置项")
+                        .font(.title2)
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -123,7 +146,7 @@ private struct SettingsPane<Content: View>: View {
             .padding(.horizontal, 30)
             .padding(.bottom, 28)
         }
-        .scrollIndicators(.hidden)
+        .hideScrollIndicators()
     }
 }
 
@@ -1127,6 +1150,17 @@ private struct KeyCatcher: NSViewRepresentable {
             guard !flags.intersection([.command, .option, .control, .shift]).isEmpty else { return }
 
             onKey?(event.keyCode, flags)
+        }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func hideScrollIndicators() -> some View {
+        if #available(macOS 13.0, *) {
+            self.scrollIndicators(.hidden)
+        } else {
+            self
         }
     }
 }
