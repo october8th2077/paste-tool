@@ -1,0 +1,131 @@
+import Foundation
+import UniformTypeIdentifiers
+
+enum ClipboardContentType: String, Codable {
+    case text
+    case image
+    case file
+
+    var icon: String {
+        switch self {
+        case .text:  return "doc.text"
+        case .image: return "photo"
+        case .file:  return "doc"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .text:  return "文本"
+        case .image: return "图片"
+        case .file:  return "文件"
+        }
+    }
+}
+
+struct ClipboardItem: Identifiable, Codable {
+    let id: UUID
+    let type: ClipboardContentType
+    let content: String
+    let timestamp: Date
+    let sourceApp: String?
+    let sourceBundleIdentifier: String?
+    let tags: [String]
+
+    init(
+        id: UUID = UUID(),
+        type: ClipboardContentType,
+        content: String,
+        timestamp: Date = Date(),
+        sourceApp: String? = nil,
+        sourceBundleIdentifier: String? = nil,
+        tags: [String] = []
+    ) {
+        self.id = id
+        self.type = type
+        self.content = content
+        self.timestamp = timestamp
+        self.sourceApp = sourceApp
+        self.sourceBundleIdentifier = sourceBundleIdentifier
+        self.tags = tags
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case type
+        case content
+        case timestamp
+        case sourceApp
+        case sourceBundleIdentifier
+        case tags
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        type = try container.decode(ClipboardContentType.self, forKey: .type)
+        content = try container.decode(String.self, forKey: .content)
+        timestamp = try container.decode(Date.self, forKey: .timestamp)
+        sourceApp = try container.decodeIfPresent(String.self, forKey: .sourceApp)
+        sourceBundleIdentifier = try container.decodeIfPresent(String.self, forKey: .sourceBundleIdentifier)
+        tags = try container.decodeIfPresent([String].self, forKey: .tags) ?? []
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(type, forKey: .type)
+        try container.encode(content, forKey: .content)
+        try container.encode(timestamp, forKey: .timestamp)
+        try container.encodeIfPresent(sourceApp, forKey: .sourceApp)
+        try container.encodeIfPresent(sourceBundleIdentifier, forKey: .sourceBundleIdentifier)
+        try container.encode(tags, forKey: .tags)
+    }
+
+    var displayText: String {
+        switch type {
+        case .text:
+            return String(content.prefix(200))
+        case .image:
+            return "[图片]"
+        case .file:
+            return contentURL?.lastPathComponent ?? content
+        }
+    }
+
+    var contentURL: URL? {
+        if let url = URL(string: content) {
+            return url
+        }
+        if content.hasPrefix("/") {
+            return URL(fileURLWithPath: content)
+        }
+        return nil
+    }
+
+    private static let imageFilenameExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "bmp", "tif", "tiff", "ico", "avif", "jfif"
+    ]
+
+    /// 剪贴板「图片」位图项，或本地路径且扩展名为常见图片的文件项（与列表大图预览、筛选一致）。
+    var isImageLikeItem: Bool {
+        switch type {
+        case .image:
+            return true
+        case .file:
+            guard let url = contentURL, url.isFileURL else { return false }
+            return Self.isImageFileURL(url)
+        case .text:
+            return false
+        }
+    }
+
+    private static func isImageFileURL(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty else { return false }
+        if let ut = UTType(filenameExtension: ext), ut.conforms(to: .image) {
+            return true
+        }
+        return imageFilenameExtensions.contains(ext)
+    }
+}
