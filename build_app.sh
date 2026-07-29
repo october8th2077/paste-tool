@@ -64,12 +64,14 @@ fi
 echo "Compiling Swift source files (${OPT_FLAG})..."
 swiftc -sdk $(xcrun --show-sdk-path --sdk macosx) \
     -target arm64-apple-macos13.0 \
+    -lsqlite3 \
     ${OPT_FLAG} \
     -o "${MACOS_DIR}/PasteTool" \
     PasteTool/PasteToolApp.swift \
     PasteTool/AppDelegate.swift \
     PasteTool/Models/ClipboardItem.swift \
     PasteTool/Models/SnippetItem.swift \
+    PasteTool/Services/ClipboardDatabase.swift \
     PasteTool/Services/ClipboardMonitor.swift \
     PasteTool/Services/ClipboardStore.swift \
     PasteTool/Services/PasteToAppService.swift \

@@ -271,15 +271,11 @@ struct ClipboardListView: View {
     }
 
     private var availableHistoryTags: [String] {
-        let tags = store.items.flatMap(\.tags)
-        return Array(Set(tags))
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        store.availableHistoryTags
     }
 
     private var availableSnippetTags: [String] {
-        let tags = store.snippets.flatMap(\.tags)
-        return Array(Set(tags))
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        store.availableSnippetTags
     }
 
     private var availableTags: [String] {
@@ -287,16 +283,7 @@ struct ClipboardListView: View {
     }
 
     private var filteredItems: [ClipboardItem] {
-        return store.items.filter { item in
-            selectedFilter.matches(item)
-            && (selectedHistoryTag.map { item.tags.contains($0) } ?? true)
-            && (
-                queryText.isEmpty
-                || item.displayText.localizedCaseInsensitiveContains(queryText)
-                || (item.sourceApp?.localizedCaseInsensitiveContains(queryText) ?? false)
-                || item.tags.contains(where: { $0.localizedCaseInsensitiveContains(queryText) })
-            )
-        }
+        store.items
     }
 
     private var filteredSnippets: [SnippetItem] {
@@ -556,9 +543,17 @@ struct ClipboardListView: View {
             }
     }
 
+    private func updateHistoryQuery() {
+        let filterStr = selectedFilter == .all ? nil : selectedFilter.rawValue
+        store.reloadHistory(filterType: filterStr, tag: selectedHistoryTag, queryText: queryText)
+    }
+
     @ViewBuilder
     private func applyChangeHandlers<Content: View>(_ content: Content) -> some View {
         content
+            .onAppear {
+                updateHistoryQuery()
+            }
             .onChange(of: availableHistoryTags) { tags in
                 if let selectedHistoryTag, !tags.contains(selectedHistoryTag) {
                     self.selectedHistoryTag = nil
@@ -590,12 +585,19 @@ struct ClipboardListView: View {
                 }
             }
             .onChange(of: isSnippetMode) { _ in isPreviewActive = false }
-            .onChange(of: selectedFilter) { _ in isPreviewActive = false }
-            .onChange(of: selectedHistoryTag) { _ in isPreviewActive = false }
+            .onChange(of: selectedFilter) { _ in
+                isPreviewActive = false
+                updateHistoryQuery()
+            }
+            .onChange(of: selectedHistoryTag) { _ in
+                isPreviewActive = false
+                updateHistoryQuery()
+            }
             .onChange(of: selectedSnippetTag) { _ in isPreviewActive = false }
             .onChange(of: searchText) { _ in
                 syncHighDensitySearchModeIfNeeded()
                 isPreviewActive = false
+                updateHistoryQuery()
             }
             .onChange(of: compactDensity) { _ in
                 rebuildWaterfallCaches()
@@ -1755,7 +1757,16 @@ struct ClipboardListView: View {
     }
 
     private var statusBadge: some View {
-        Text(isSnippetMode ? "\(store.snippets.count) 条片段" : "\(store.items.count) 条")
+        let countText: String = {
+            if isSnippetMode {
+                return "\(store.snippets.count) 条片段"
+            }
+            if store.hasMoreHistory {
+                return "\(store.items.count) / \(store.totalHistoryCount) 条"
+            }
+            return "\(store.totalHistoryCount) 条"
+        }()
+        return Text(countText)
             .font(.system(size: 12, weight: .semibold, design: .rounded))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
@@ -1922,6 +1933,9 @@ struct ClipboardListView: View {
         guard isCurrentlyVisible != isVisible else { return }
         if isVisible {
             visibleHistoryItemIDs.insert(itemID)
+            if itemID == store.items.last?.id && store.hasMoreHistory {
+                store.loadNextHistoryPage()
+            }
         } else {
             visibleHistoryItemIDs.remove(itemID)
         }

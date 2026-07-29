@@ -92,6 +92,11 @@ struct CompactLinearHistoryRow: View {
                 .aspectRatio(contentMode: .fill)
                 .frame(width: 14, height: 14)
                 .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        } else if item.type == .file {
+            Image(systemName: "doc.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color(red: 0.96, green: 0.69, blue: 0.26))
+                .frame(width: 14, height: 14)
         } else {
             Image(systemName: item.isImageLikeItem ? ClipboardContentType.image.icon : item.type.icon)
                 .font(.system(size: 10, weight: .semibold))
@@ -424,6 +429,8 @@ struct CompactClipboardCard: View {
         Group {
             if isImageCard {
                 imageCardBody
+            } else if item.type == .file {
+                fileCardBody
             } else {
                 regularCardBody
             }
@@ -527,6 +534,64 @@ struct CompactClipboardCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isSingleLineText ? .center : .leading)
 
             Spacer(minLength: 0)
+
+            compactFooterRow(foreground: .secondary)
+
+            if isHovering && shouldShowHoverHint {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    Text("单击选中，双击复制")
+                        .lineLimit(1)
+                }
+                .font(.system(size: helperFontSize, weight: .medium, design: .rounded))
+                .foregroundStyle(.secondary)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .padding(.horizontal, cardHorizontalPadding)
+        .padding(.vertical, cardVerticalPadding)
+        .frame(width: cardWidth, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(isHovering ? 0.86 : 0.72))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
+        )
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 5) {
+                Button(action: onCopy) {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(CardIconButtonStyle(tint: accent))
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(CardIconButtonStyle(tint: .pink))
+            }
+            .opacity(isHovering ? 1 : 0)
+            .allowsHitTesting(isHovering)
+            .padding(6)
+        }
+    }
+
+    private var fileCardBody: some View {
+        VStack(alignment: .center, spacing: 6) {
+            VStack(spacing: 6) {
+                Image(systemName: "doc.fill")
+                    .font(.system(size: density == .high ? 24 : 28, weight: .semibold))
+                    .foregroundStyle(accent)
+
+                Text(item.displayText)
+                    .font(.system(size: titleFontSize, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(.horizontal, 4)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
             compactFooterRow(foreground: .secondary)
 
@@ -1265,10 +1330,86 @@ struct ClipboardCard: View {
         }
     }
 
+    private var fileCardContent: some View {
+        VStack(alignment: .center, spacing: 6) {
+            VStack(spacing: 6) {
+                Image(systemName: "doc.fill")
+                    .font(.system(size: compactStyle ? 26 : 30, weight: .semibold))
+                    .foregroundStyle(accent)
+
+                Text(item.displayText)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .padding(.horizontal, 4)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+
+            if !item.tags.isEmpty {
+                TagStripView(tags: item.tags, compactStyle: compactStyle)
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "clock")
+                    .font(.system(size: 10))
+                Text(ClipboardTimeFormatter.shared.string(from: item.timestamp))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+
+                if let app = item.sourceApp, !app.isEmpty {
+                    Spacer()
+                    HStack(spacing: 4) {
+                        if let sourceAppIcon {
+                            Image(nsImage: sourceAppIcon)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: 12, height: 12)
+                                .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                        }
+                        Text(app)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.12), in: Capsule())
+                }
+            }
+            .foregroundStyle(.secondary)
+        }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 6) {
+                Button(action: onCopy) {
+                    Image(systemName: "doc.on.doc")
+                }
+                .buttonStyle(CardIconButtonStyle(tint: accent))
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(CardIconButtonStyle(tint: .pink))
+            }
+            .opacity(isHovering ? 1 : 0)
+            .allowsHitTesting(isHovering)
+            .padding(8)
+        }
+    }
+
     var body: some View {
         Group {
             if usesFullBleedImageLayout {
                 fullBleedImageCardBody
+            } else if item.type == .file {
+                fileCardContent
+                    .padding(.horizontal, compactStyle ? 12 : 14)
+                    .padding(.vertical, compactStyle ? 8 : 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
+                    )
             } else {
                 standardCardContent
                     .padding(.horizontal, compactStyle ? 12 : 14)
