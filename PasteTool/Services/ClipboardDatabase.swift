@@ -151,6 +151,8 @@ final class ClipboardDatabase {
     private func insertItemUnsafe(_ item: ClipboardItem) {
         guard let db = db else { return }
 
+        let now = Date().timeIntervalSince1970
+
         // Check if duplicate content exists
         let findSql = "SELECT id, tags FROM clipboard_history WHERE type = ? AND content = ? LIMIT 1;"
         var findStmt: OpaquePointer?
@@ -182,27 +184,20 @@ final class ClipboardDatabase {
 
         let tagsJson = (try? String(data: JSONEncoder().encode(finalTags), encoding: .utf8)) ?? "[]"
 
-        if let existingID = existingID {
-            // Delete old record to replace with updated timestamp at top
-            let delSql = "DELETE FROM clipboard_history WHERE id = ?;"
-            var delStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, delSql, -1, &delStmt, nil) == SQLITE_OK {
-                sqlite3_bind_text(delStmt, 1, existingID, -1, SQLITE_TRANSIENT)
-                sqlite3_step(delStmt)
-            }
-            sqlite3_finalize(delStmt)
-        }
+        // Use existing ID if found to preserve UUID and UI selection
+        let targetID = existingID ?? item.id.uuidString
 
         let sql = """
-        INSERT INTO clipboard_history (id, type, content, timestamp, source_app, source_bundle_id, tags)
+        INSERT OR REPLACE INTO clipboard_history (id, type, content, timestamp, source_app, source_bundle_id, tags)
         VALUES (?, ?, ?, ?, ?, ?, ?);
         """
         var stmt: OpaquePointer?
         if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
-            sqlite3_bind_text(stmt, 1, item.id.uuidString, -1, SQLITE_TRANSIENT)
+            sqlite3_bind_text(stmt, 1, targetID, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 2, item.type.rawValue, -1, SQLITE_TRANSIENT)
             sqlite3_bind_text(stmt, 3, item.content, -1, SQLITE_TRANSIENT)
-            sqlite3_bind_double(stmt, 4, item.timestamp.timeIntervalSince1970)
+            // Always set updated timestamp to current time (now) so item moves to top of history
+            sqlite3_bind_double(stmt, 4, now)
 
             if let app = item.sourceApp {
                 sqlite3_bind_text(stmt, 5, app, -1, SQLITE_TRANSIENT)
@@ -298,9 +293,35 @@ final class ClipboardDatabase {
             var conditions: [String] = []
             var params: [Any] = []
 
+            let imageExtCondition = """
+            (type = 'image' OR (type = 'file' AND (
+                LOWER(content) LIKE '%.png' OR LOWER(content) LIKE '%.jpg' OR LOWER(content) LIKE '%.jpeg' OR
+                LOWER(content) LIKE '%.gif' OR LOWER(content) LIKE '%.heic' OR LOWER(content) LIKE '%.heif' OR
+                LOWER(content) LIKE '%.webp' OR LOWER(content) LIKE '%.bmp' OR LOWER(content) LIKE '%.tif' OR
+                LOWER(content) LIKE '%.tiff' OR LOWER(content) LIKE '%.ico' OR LOWER(content) LIKE '%.avif' OR
+                LOWER(content) LIKE '%.jfif'
+            )))
+            """
+
+            let nonImageFileCondition = """
+            (type = 'file' AND NOT (
+                LOWER(content) LIKE '%.png' OR LOWER(content) LIKE '%.jpg' OR LOWER(content) LIKE '%.jpeg' OR
+                LOWER(content) LIKE '%.gif' OR LOWER(content) LIKE '%.heic' OR LOWER(content) LIKE '%.heif' OR
+                LOWER(content) LIKE '%.webp' OR LOWER(content) LIKE '%.bmp' OR LOWER(content) LIKE '%.tif' OR
+                LOWER(content) LIKE '%.tiff' OR LOWER(content) LIKE '%.ico' OR LOWER(content) LIKE '%.avif' OR
+                LOWER(content) LIKE '%.jfif'
+            ))
+            """
+
             if let filterType = filterType, !filterType.isEmpty {
-                conditions.append("type = ?")
-                params.append(filterType)
+                if filterType == "image" {
+                    conditions.append(imageExtCondition)
+                } else if filterType == "file" {
+                    conditions.append(nonImageFileCondition)
+                } else {
+                    conditions.append("type = ?")
+                    params.append(filterType)
+                }
             }
 
             if let tag = tag, !tag.isEmpty {
@@ -395,9 +416,35 @@ final class ClipboardDatabase {
             var conditions: [String] = []
             var params: [String] = []
 
+            let imageExtCondition = """
+            (type = 'image' OR (type = 'file' AND (
+                LOWER(content) LIKE '%.png' OR LOWER(content) LIKE '%.jpg' OR LOWER(content) LIKE '%.jpeg' OR
+                LOWER(content) LIKE '%.gif' OR LOWER(content) LIKE '%.heic' OR LOWER(content) LIKE '%.heif' OR
+                LOWER(content) LIKE '%.webp' OR LOWER(content) LIKE '%.bmp' OR LOWER(content) LIKE '%.tif' OR
+                LOWER(content) LIKE '%.tiff' OR LOWER(content) LIKE '%.ico' OR LOWER(content) LIKE '%.avif' OR
+                LOWER(content) LIKE '%.jfif'
+            )))
+            """
+
+            let nonImageFileCondition = """
+            (type = 'file' AND NOT (
+                LOWER(content) LIKE '%.png' OR LOWER(content) LIKE '%.jpg' OR LOWER(content) LIKE '%.jpeg' OR
+                LOWER(content) LIKE '%.gif' OR LOWER(content) LIKE '%.heic' OR LOWER(content) LIKE '%.heif' OR
+                LOWER(content) LIKE '%.webp' OR LOWER(content) LIKE '%.bmp' OR LOWER(content) LIKE '%.tif' OR
+                LOWER(content) LIKE '%.tiff' OR LOWER(content) LIKE '%.ico' OR LOWER(content) LIKE '%.avif' OR
+                LOWER(content) LIKE '%.jfif'
+            ))
+            """
+
             if let filterType = filterType, !filterType.isEmpty {
-                conditions.append("type = ?")
-                params.append(filterType)
+                if filterType == "image" {
+                    conditions.append(imageExtCondition)
+                } else if filterType == "file" {
+                    conditions.append(nonImageFileCondition)
+                } else {
+                    conditions.append("type = ?")
+                    params.append(filterType)
+                }
             }
 
             if let tag = tag, !tag.isEmpty {
